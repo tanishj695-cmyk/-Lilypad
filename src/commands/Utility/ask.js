@@ -4,8 +4,14 @@ import { createEmbed } from '../../utils/embeds.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
-const OPENAI_API_URL = 'https://api.openai.com/v1/chat/completions';
-const DEFAULT_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+// Google Gemini API (free tier — no card required). Get a key at
+// https://aistudio.google.com/app/apikey and set GEMINI_API_KEY in your
+// environment. gemini-2.5-flash-lite has the most generous free quota
+// (15 requests/min, 1,000/day as of the free tier limits current in 2026);
+// override with GEMINI_MODEL if you want a different model.
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+const GEMINI_API_URL = (model) =>
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 const MAX_REPLY_LENGTH = 4000; // stay under Discord's 4096 embed description limit
 
 export default {
@@ -25,41 +31,47 @@ export default {
 
         const question = interaction.options.getString('question', true);
 
-        if (!process.env.OPENAI_API_KEY) {
+        if (!process.env.GEMINI_API_KEY) {
             throw createError(
-                'OPENAI_API_KEY is not configured',
+                'GEMINI_API_KEY is not configured',
                 ErrorTypes.CONFIGURATION,
-                'The AI assistant is not configured yet. An admin needs to set `OPENAI_API_KEY` in the bot\'s environment variables.',
+                'The AI assistant is not configured yet. An admin needs to set `GEMINI_API_KEY` in the bot\'s environment variables (get a free key at aistudio.google.com/app/apikey).',
             );
         }
 
         let reply;
         try {
             const response = await axios.post(
-                OPENAI_API_URL,
+                GEMINI_API_URL(DEFAULT_MODEL),
                 {
-                    model: DEFAULT_MODEL,
-                    messages: [
+                    system_instruction: {
+                        parts: [
+                            {
+                                text: 'You are a helpful, concise assistant embedded in a Discord server. Keep answers focused and under 1500 characters unless asked for detail.',
+                            },
+                        ],
+                    },
+                    contents: [
                         {
-                            role: 'system',
-                            content:
-                                'You are a helpful, concise assistant embedded in a Discord server. Keep answers focused and under 1500 characters unless asked for detail.',
+                            role: 'user',
+                            parts: [{ text: question }],
                         },
-                        { role: 'user', content: question },
                     ],
-                    max_tokens: 700,
-                    temperature: 0.7,
+                    generationConfig: {
+                        maxOutputTokens: 700,
+                        temperature: 0.7,
+                    },
                 },
                 {
                     headers: {
-                        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
                         'Content-Type': 'application/json',
+                        'x-goog-api-key': process.env.GEMINI_API_KEY,
                     },
                     timeout: 20000,
                 },
             );
 
-            reply = response.data?.choices?.[0]?.message?.content?.trim();
+            reply = response.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
             if (!reply) {
                 throw createError(
                     'AI response was empty',
@@ -72,14 +84,14 @@ export default {
 
             const status = err.response?.status;
             const userMessage =
-                status === 401
-                    ? 'The AI service rejected the configured API key. Please ask an admin to check `OPENAI_API_KEY`.'
+                status === 400
+                    ? 'The AI service rejected the request. Please ask an admin to check `GEMINI_API_KEY`.'
                     : status === 429
-                      ? 'The AI service is rate-limited right now. Please try again in a moment.'
+                      ? 'The AI service is rate-limited right now (free tier has daily/per-minute limits). Please try again in a moment.'
                       : 'The AI service failed to respond. Please try again shortly.';
 
             throw createError(
-                `OpenAI request failed: ${err.message}`,
+                `Gemini request failed: ${err.message}`,
                 ErrorTypes.NETWORK,
                 userMessage,
                 { status },
