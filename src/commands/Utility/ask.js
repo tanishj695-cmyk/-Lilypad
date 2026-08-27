@@ -6,10 +6,11 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 // Google Gemini API (free tier — no card required). Get a key at
 // https://aistudio.google.com/app/apikey and set GEMINI_API_KEY in your
-// environment. gemini-2.5-flash-lite has the most generous free quota
-// (15 requests/min, 1,000/day as of the free tier limits current in 2026);
-// override with GEMINI_MODEL if you want a different model.
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+// environment. gemini-flash-lite-latest is a Google-maintained alias that
+// always points at their current lightweight Flash model, so it keeps
+// working even as Google retires specific dated model versions.
+// Override with GEMINI_MODEL if you want to pin a specific model instead.
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
 const GEMINI_API_URL = (model) =>
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 const MAX_REPLY_LENGTH = 4000; // stay under Discord's 4096 embed description limit
